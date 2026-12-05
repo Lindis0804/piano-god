@@ -262,3 +262,118 @@ A  tests/test_upload.py
 ```bash
 git add documents/git_repo.md
 ```
+
+Exit code: `0`.
+
+### 2026-12-05T14:47:13.086766+07:00
+
+```bash
+git commit -m 'Add Django GarageBand analysis service and documentation'
+```
+
+Exit code: `0`.
+
+```text
+[main 42b93d0] Add Django GarageBand analysis service and documentation
+ 22 files changed, 1737 insertions(+)
+ create mode 100644 .gitignore
+ create mode 100644 .vscode/extensions.json
+ create mode 100644 .vscode/launch.json
+ create mode 100644 .vscode/settings.json
+ create mode 100644 README.md
+ create mode 100644 documents/flow.html
+ create mode 100644 documents/git_repo.md
+ create mode 100644 manage.py
+ create mode 100644 pyproject.toml
+ create mode 100644 src/piano_coach/__init__.py
+ create mode 100644 src/piano_coach/analyzer.py
+ create mode 100644 src/piano_coach/archive.py
+ create mode 100644 src/piano_coach/cli.py
+ create mode 100644 src/piano_coach/errors.py
+ create mode 100644 src/piano_coach/result_log.py
+ create mode 100644 src/piano_coach/settings.py
+ create mode 100644 src/piano_coach/uploads.py
+ create mode 100644 src/piano_coach/urls.py
+ create mode 100644 src/piano_coach/views.py
+ create mode 100644 src/piano_coach/wsgi.py
+ create mode 100644 tests/conftest.py
+ create mode 100644 tests/test_upload.py
+```
+
+### 2026-12-05T14:47:13.131593+07:00
+
+```bash
+git push -u origin main
+```
+
+Exit code: `0`.
+
+```text
+To https://github.com/Lindis0804/piano-god.git
+   1591bca..42b93d0  main -> main
+branch 'main' set up to track 'origin/main'.
+```
+
+### 2026-12-05T14:47:15.722390+07:00
+
+```bash
+git remote set-head origin -a
+```
+
+Exit code: `0`.
+
+```text
+origin/HEAD set to main
+```
+
+### 2026-12-05T14:47:18.825891+07:00
+
+```bash
+git ls-remote --symref origin HEAD refs/heads/main
+```
+
+Exit code: `0`.
+
+```text
+ref: refs/heads/main	HEAD
+42b93d032bc60c3ba9ada5c229c877471482597f	HEAD
+42b93d032bc60c3ba9ada5c229c877471482597f	refs/heads/main
+```
+
+### 2026-12-05T14:47:19.812032+07:00
+
+```bash
+git rev-parse HEAD
+```
+
+Exit code: `0`.
+
+```text
+42b93d032bc60c3ba9ada5c229c877471482597f
+```
+
+## Kết quả phát hành project
+
+- Đã push thành công commit `42b93d032bc60c3ba9ada5c229c877471482597f` lên `origin/main`.
+- GitHub trả `HEAD -> refs/heads/main`: nhánh mặc định là `main`.
+- Giữ nguyên lịch sử và `LICENSE` của remote; không force push.
+- 19 test đạt; Django system check và Ruff đều đạt.
+
+## Phát hành bản nhật ký hoàn chỉnh
+
+Những lệnh cuối dưới đây được ghi trước khi thực thi để chính nhật ký có thể nằm
+trong commit được push. Kết quả của lần push nhật ký cuối không thể ghi ngược vào
+chính commit đó; trạng thái cuối được kiểm tra bằng các lệnh Git bên dưới.
+
+```bash
+git add documents/git_repo.md
+git diff --cached --check
+git commit -m 'Document GitHub publication commands and verification'
+git push origin main
+git status --short --branch
+git ls-remote --symref origin HEAD refs/heads/main
+git rev-parse HEAD
+git diff --quiet origin/main HEAD
+git diff --quiet
+git diff --cached --quiet
+```
