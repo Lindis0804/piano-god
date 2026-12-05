@@ -6,10 +6,11 @@ build-backend = "setuptools.build_meta"
 name = "piano-coach"
 version = "0.1.0"
 description = "Inspect GarageBand packages through POST /midi/upload or a local CLI"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
   "Django>=5.2,<5.3",
   "soundfile>=0.13,<1",
+  "logicxkit @ git+https://github.com/phierceweb/logicxkit.git@8a21f32ad6d065f6fb234a5232932c12afcda43d",
 ]
 
 [project.optional-dependencies]
@@ -26,7 +27,7 @@ testpaths = ["tests"]
 DJANGO_SETTINGS_MODULE = "piano_coach.settings"
 
 [tool.ruff]
-target-version = "py311"
+target-version = "py312"
 line-length = 100
 
 [tool.ruff.lint]
