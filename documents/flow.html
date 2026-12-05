@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Piano Coach — Luồng POST /midi/upload</title>
+  <style>
+    :root { color-scheme: light; --bg:#f5f7fa; --paper:#fff; --ink:#1b283b; --muted:#516176; --line:#ccd6e2; --blue:#2459b2; --soft:#eef4ff; --green:#17644b; --warn:#8b4b15; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    main { max-width:1200px; margin:auto; padding:44px 24px 64px; }
+    header { margin-bottom:28px; }
+    .eyebrow { color:var(--blue); font-size:13px; font-weight:750; letter-spacing:1.4px; text-transform:uppercase; }
+    h1 { margin:8px 0 12px; font-size:clamp(28px,4vw,42px); line-height:1.2; letter-spacing:-1px; }
+    h2 { margin:0 0 14px; font-size:20px; }
+    h3 { margin:0 0 8px; font-size:17px; }
+    p { margin:8px 0; }
+    a { color:var(--blue); text-underline-offset:3px; overflow-wrap:anywhere; }
+    a:focus-visible, summary:focus-visible { outline:3px solid var(--blue); outline-offset:4px; }
+    code { font:0.9em/1.6 ui-monospace,SFMono-Regular,Consolas,monospace; overflow-wrap:anywhere; }
+    .lead { color:var(--muted); max-width:850px; }
+    .tags { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
+    .tag { padding:4px 10px; border-radius:6px; background:var(--soft); color:var(--blue); font-size:13px; }
+    .layout { display:grid; grid-template-columns:minmax(0, 2fr) minmax(285px, 1fr); gap:28px; align-items:start; }
+    .flow { padding:0; margin:0; list-style:none; }
+    .node { position:relative; margin-bottom:38px; padding:20px 22px; background:var(--paper); border:1px solid var(--line); border-radius:12px; }
+    .node:not(:last-child)::after { content:"↓"; position:absolute; left:calc(50% - 12px); bottom:-36px; width:24px; text-align:center; color:var(--muted); font-size:26px; line-height:32px; }
+    .node:last-child { margin-bottom:0; }
+    .node-head { display:flex; gap:12px; align-items:baseline; margin-bottom:6px; }
+    .number { flex-shrink:0; display:inline-grid; place-items:center; width:28px; height:28px; border-radius:50%; color:var(--blue); background:var(--soft); font-size:13px; font-weight:750; }
+    .node-head h3 { margin:0; }
+    .file { display:block; margin-bottom:8px; font-size:13px; }
+    .hint { color:var(--muted); font-size:14px; }
+    .boundary { background:var(--soft); }
+    .success { border-left:4px solid var(--green); }
+    .subflow { list-style:none; padding:0 0 0 18px; margin:16px 0 4px; border-left:2px solid var(--line); }
+    .subflow li { position:relative; margin:0 0 18px; }
+    .subflow li::before { content:""; position:absolute; left:-24px; top:8px; width:10px; height:10px; border-radius:50%; background:var(--blue); }
+    .subflow li:last-child { margin:0; }
+    .subflow strong { display:block; }
+    aside { display:grid; gap:18px; }
+    .panel { background:var(--paper); border:1px solid var(--line); border-radius:12px; padding:20px; }
+    .error-label { color:var(--warn); font-weight:700; }
+    table { border-collapse:collapse; width:100%; font-size:14px; }
+    th,td { text-align:left; padding:10px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+    th { color:var(--muted); font-weight:650; }
+    td:first-child { white-space:nowrap; }
+    .error-path { display:flex; flex-direction:column; gap:6px; font-size:14px; }
+    .error-path span { padding:7px 10px; border-radius:6px; background:var(--bg); }
+    .error-path b { text-align:center; color:var(--muted); }
+    details { margin-top:14px; }
+    summary { cursor:pointer; font-size:14px; font-weight:650; color:var(--blue); }
+    pre { padding:14px; background:var(--bg); border-radius:8px; overflow:auto; font-size:13px; line-height:1.6; }
+    pre code { white-space:pre; }
+    .result { margin-top:10px; color:var(--green); font-weight:650; }
+    footer { margin-top:30px; padding-top:16px; border-top:1px solid var(--line); color:var(--muted); font-size:13px; }
+    @media(max-width:850px) { .layout { grid-template-columns:1fr; } main { padding:24px 16px 40px; } .node { padding:18px; } }
+    @media print { body { background:white; font-size:12px; } main { padding:0; } .layout { display:block; } aside { margin-top:24px; } .node,.panel { break-inside:avoid; } a { color:inherit; text-decoration:none; } .node { margin-bottom:30px; } .node:not(:last-child)::after { bottom:-30px; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Piano Coach · Django · Sơ đồ theo code hiện tại</div>
+    <h1>Luồng <code>POST /midi/upload</code></h1>
+    <p class="lead">Từ package GarageBand được upload đến kết quả JSON và <code>log.json</code>. Các bước đi từ trên xuống; tên file có thể bấm để mở source tương ứng.</p>
+    <div class="tags"><span class="tag">Input: multipart / field file</span><span class="tag">Xử lý đồng bộ</span><span class="tag">Không dùng database</span><span class="tag">Output: HTTP JSON + log.json</span></div>
+  </header>
+
+  <div class="layout">
+    <section aria-label="Sơ đồ luồng xử lý thành công">
+      <ol class="flow">
+        <li class="node boundary">
+          <div class="node-head"><span class="number">01</span><h3>Client gửi file</h3></div>
+          <p><code>POST /midi/upload</code> với <code>Content-Type: multipart/form-data</code>.</p>
+          <p>Field <code>file</code> chứa <code>Buoi-tap.band.zip</code>. Package <code>.band</code> trên macOS cần nén trước khi gửi.</p>
+          <p class="hint">Query tùy chọn: <code>alternative=000</code>, <code>include_candidates=true</code>.</p>
+        </li>
+
+        <li class="node">
+          <div class="node-head"><span class="number">02</span><h3>Django định tuyến request</h3></div>
+          <a class="file" href="../src/piano_coach/urls.py">src/piano_coach/urls.py · dòng 5–8</a>
+          <p><code>urlpatterns → path("midi/upload", views.upload)</code></p>
+          <p class="hint">Django chạy middleware; URL resolver chọn <code>views.upload</code>. Cả URL có và không có dấu <code>/</code> cuối đều được hỗ trợ.</p>
+        </li>
+
+        <li class="node">
+          <div class="node-head"><span class="number">03</span><h3><code>upload(request)</code> kiểm tra đầu vào</h3></div>
+          <a class="file" href="../src/piano_coach/views.py">src/piano_coach/views.py · dòng 30</a>
+          <p>Kiểm tra HTTP method, content type và <code>Content-Length</code>.</p>
+          <p>Tiếp theo truy cập <code>request.FILES</code> → Django bắt đầu parse multipart ở bước 04.</p>
+        </li>
+
+        <li class="node">
+          <div class="node-head"><span class="number">04</span><h3>Django đọc từng chunk upload</h3></div>
+          <a class="file" href="../src/piano_coach/uploads.py">src/piano_coach/uploads.py · dòng 12</a>
+          <p><code>SizeLimitedUploadHandler.receive_data_chunk(raw_data, start)</code> cộng số byte; vượt giới hạn → đánh dấu request và ném <code>StopUpload</code>.</p>
+          <p>Chunk hợp lệ đi tiếp đến upload handler mặc định: file nhỏ giữ trong RAM, file lớn được lưu tạm trên ổ đĩa. <code>file_complete()</code> của handler giới hạn trả <code>None</code> để handler tiếp theo tạo file.</p>
+          <p class="hint">Trở lại <code>views.upload()</code>: kiểm tra đúng một field <code>file</code>, kiểm tra query rồi lấy <code>uploaded = files["file"]</code>.</p>
+        </li>
+
+        <li class="node">
+          <div class="node-head"><span class="number">05</span><h3>Gọi service <code>analyze_band()</code></h3></div>
+          <a class="file" href="../src/piano_coach/analyzer.py">src/piano_coach/analyzer.py · dòng 178</a>
+          <p><code>views.upload()</code> truyền <code>uploaded.file</code>, <code>uploaded.name</code>, <code>alternative</code>, <code>include_candidates</code> và <code>Limits</code>.</p>
+          <p class="hint">Hàm này điều phối bước 06–09; chỉ trả kết quả khi việc ghi log hoàn tất.</p>
+        </li>
+
+        <li class="node">
+          <div class="node-head"><span class="number">06</span><h3>Mở và kiểm tra package ZIP</h3></div>
+          <a class="file" href="../src/piano_coach/archive.py">src/piano_coach/archive.py · dòng 24, 45</a>
+          <p><code>BandArchive.__init__()</code> kiểm tra kích thước, phần mở rộng và mở bằng <code>zipfile.ZipFile()</code>.</p>
+          <p>Tiếp đó gọi <code>BandArchive._index()</code>: kiểm tra đường dẫn, symlink, file trùng, ZIP mã hóa, số mục và dung lượng giải nén; xác định một package và tìm <code>ProjectData</code>.</p>
+          <p class="hint">Tạo <code>entries</code> và <code>lookup</code> để đọc nội dung. Không giải nén package thành thư mục trên ổ đĩa.</p>
+        </li>
+
+        <li class="node" id="analysis">
+          <div class="node-head"><span class="number">07</span><h3><code>_analyze()</code> trích xuất dữ liệu</h3></div>
+          <a class="file" href="../src/piano_coach/analyzer.py">src/piano_coach/analyzer.py · dòng 195</a>
+          <p>Các thao tác dưới đây chạy lần lượt trong cùng request:</p>
+          <ol class="subflow">
+            <li><strong>7.1 · Chọn alternative</strong><span>Chọn theo query hoặc tên đầu tiên theo thứ tự sắp xếp; xác định đường dẫn <code>MetaData.plist</code> và <code>ProjectData</code>.</span></li>
+            <li><strong>7.2 · Đọc metadata</strong><span><code>archive.find() → archive.read() → read_plist() → plistlib.loads()</code>.</span><p class="hint"><code>FIELDS</code> ánh xạ các khóa sang BPM, nhịp, giọng, số track, sample rate… Mỗi metric có <code>value</code>, <code>status</code>, <code>source</code>, <code>meaning</code>.</p></li>
+            <li><strong>7.3 · Đọc thông tin project</strong><span>Cùng luồng đọc plist để lấy <code>Resources/ProjectInformation.plist</code> nếu tồn tại.</span></li>
+            <li><strong>7.4 · Kiểm tra ProjectData</strong><span><code>inspect_project_data(data, source, include_candidates)</code> nhận diện định dạng, tính SHA-256; đọc cấu trúc plist và nhãn region tường minh nếu có. Khi được bật, quét thêm chuỗi UTF-8 ứng viên.</span><p class="hint">Chưa giải mã đầy đủ region/take/nốt MIDI trong định dạng nhị phân riêng của Apple.</p></li>
+            <li><strong>7.5 · Đọc thông tin audio</strong><span>Với từng audio: <code>archive.read() → io.BytesIO() → soundfile.info()</code>. Lấy duration, sample rate, channels, frames và format/subtype.</span></li>
+            <li><strong>7.6 · Tổng hợp kết quả</strong><span><code>json_safe()</code> chuẩn hóa và giới hạn phần metadata để đưa vào JSON. Trả <code>dict</code> gồm <code>project</code>, <code>metrics</code>, <code>metadata</code>, <code>project_data</code>, <code>audio_files</code>, <code>practice</code>, <code>warnings</code>.</span></li>
+          </ol>
+        </li>
+
+        <li class="node">
+          <div class="node-head"><span class="number">08</span><h3>Đóng archive</h3></div>
+          <a class="file" href="../src/piano_coach/archive.py">src/piano_coach/archive.py · BandArchive.close(), dòng 130</a>
+          <p>Trở lại <code>analyze_band()</code>; khối <code>finally</code> gọi <code>archive.close()</code>.</p>
+          <p class="hint">Sau khi mở archive thành công, bước đóng vẫn chạy nếu <code>_analyze()</code> phát sinh lỗi. Nếu có lỗi được đẩy ra ngoài, bỏ qua bước ghi log.</p>
+        </li>
+
+        <li class="node success">
+          <div class="node-head"><span class="number">09</span><h3>Ghi toàn bộ kết quả vào <code>log.json</code></h3></div>
+          <a class="file" href="../src/piano_coach/result_log.py">src/piano_coach/result_log.py · write_analysis_log(result), dòng 13</a>
+          <p><code>analyze_band() → write_analysis_log(result)</code></p>
+          <p><code>json.dumps()</code> → ghi UTF-8 vào file tạm <code>.log-*.tmp</code> → đóng file → <code>os.replace()</code> thay thế <code>log.json</code>.</p>
+          <p class="result">Lưu kết quả mới nhất tại thư mục gốc piano-coach.</p>
+          <p class="hint">Ghi hoàn tất trước khi <code>analyze_band()</code> trả <code>result</code>. Lỗi ghi file → <code>AnalysisError("log_write_failed", …, 500)</code>.</p>
+        </li>
+
+        <li class="node boundary">
+          <div class="node-head"><span class="number">10</span><h3>Trả kết quả cho client</h3></div>
+          <a class="file" href="../src/piano_coach/views.py">src/piano_coach/views.py · dòng 62–82</a>
+          <p>Trở lại <code>upload()</code> → <code>uploaded.close()</code> trong <code>finally</code> → <code>logger.info()</code> in tóm tắt → <code>JsonResponse(result)</code>.</p>
+          <p class="result">HTTP 200 · Body JSON giống nội dung log.json về dữ liệu.</p>
+          <p class="hint">Body hiện có <code>status: "partial"</code> vì parser chưa hỗ trợ toàn bộ định dạng. HTTP 200 cho biết request đã xử lý thành công.</p>
+        </li>
+      </ol>
+    </section>
+
+    <aside aria-label="Nhánh lỗi và tra cứu hàm">
+      <section class="panel">
+        <h2>Nhánh lỗi</h2>
+        <div class="error-path">
+          <span>Validation đầu vào thất bại</span><b>↓</b>
+          <span><code>views.error(code, message, status)</code></span><b>↓</b>
+          <span><code>JsonResponse({"error": …})</code></span>
+        </div>
+        <p class="hint">Lỗi xử lý được ném dưới dạng <code>AnalysisError</code> từ service cũng được <code>views.upload()</code> bắt và chuyển sang <code>error()</code>.</p>
+        <table>
+          <thead><tr><th>HTTP</th><th>Tình huống chính</th></tr></thead>
+          <tbody>
+            <tr><td>400</td><td>Thiếu file, query sai, multipart lỗi.</td></tr>
+            <tr><td>405</td><td>Không dùng POST.</td></tr>
+            <tr><td>413</td><td>Vượt giới hạn upload, số file/field, dung lượng xử lý.</td></tr>
+            <tr><td>415</td><td>Sai content type hoặc phần mở rộng.</td></tr>
+            <tr><td>422</td><td>Package không hợp lệ, không hỗ trợ, đường dẫn nguy hiểm.</td></tr>
+            <tr><td>500</td><td><code>log_write_failed</code>: không ghi được log.</td></tr>
+          </tbody>
+        </table>
+        <p class="error-label">Upload hoặc phân tích thất bại trước bước ghi log → giữ nguyên log cũ.</p>
+        <p class="hint">Một số thiếu sót không dừng request: thiếu metadata, metadata không đọc được ở nhánh cho phép bỏ qua, codec audio không hỗ trợ. Chúng được ghi thành cảnh báo/trạng thái thay vì luôn trả lỗi HTTP.</p>
+      </section>
+
+      <section class="panel">
+        <h2>Cấu hình liên quan</h2>
+        <a class="file" href="../src/piano_coach/settings.py">src/piano_coach/settings.py</a>
+        <p><code>ROOT_URLCONF</code> chọn <code>piano_coach.urls</code>.</p>
+        <p><code>FILE_UPLOAD_HANDLERS</code> đăng ký handler giới hạn trước hai handler mặc định của Django.</p>
+        <p><code>MAX_UPLOAD_BYTES</code>: mặc định 128 MiB.</p>
+        <p><code>FILE_UPLOAD_MAX_MEMORY_SIZE</code>: 2 MiB, là ngưỡng giữ upload trong RAM, không phải giới hạn file tối đa.</p>
+        <p class="hint"><code>upload()</code> có <code>@csrf_exempt</code>; endpoint hiện không dùng session hoặc xác thực.</p>
+      </section>
+
+      <section class="panel">
+        <h2>Hàm hỗ trợ trong service</h2>
+        <table>
+          <thead><tr><th>File</th><th>Hàm</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../src/piano_coach/archive.py">archive.py</a></td><td><code>find()</code> · dòng 114<br>Tìm đường dẫn theo tên không phân biệt hoa thường.<br><code>read()</code> · dòng 117<br>Đọc bytes có giới hạn.</td></tr>
+            <tr><td><a href="../src/piano_coach/analyzer.py">analyzer.py</a></td><td><code>json_safe()</code> · dòng 48<br><code>read_plist()</code> · dòng 81<br><code>inspect_project_data()</code> · dòng 98</td></tr>
+            <tr><td><a href="../src/piano_coach/errors.py">errors.py</a></td><td><code>AnalysisError</code><br><code>LimitExceeded</code></td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="panel">
+        <h2>Đường đi của CLI</h2>
+        <a class="file" href="../src/piano_coach/cli.py">src/piano_coach/cli.py</a>
+        <p><code>main() → analyze_path() → analyze_band()</code>.</p>
+        <p class="hint">CLI nhập vào cùng service từ bước 05, nên cũng ghi <code>log.json</code>. CLI không đi qua URL, view hoặc upload handler.</p>
+      </section>
+
+      <section class="panel">
+        <h2>Ví dụ gọi API</h2>
+        <pre><code>curl -X POST \
+  http://127.0.0.1:8000/midi/upload \
+  -F 'file=@Buoi-tap.band.zip'</code></pre>
+        <details>
+          <summary>Xem thứ tự gọi rút gọn</summary>
+          <pre><code>urls.urlpatterns
+└─ views.upload(request)
+   ├─ request.FILES
+   │  └─ uploads.SizeLimitedUploadHandler
+   │     .receive_data_chunk()
+   ├─ analyzer.analyze_band()
+   │  ├─ archive.BandArchive.__init__()
+   │  │  └─ _index()
+   │  ├─ analyzer._analyze()
+   │  │  ├─ find() / read()
+   │  │  ├─ read_plist()
+   │  │  ├─ inspect_project_data()
+   │  │  ├─ soundfile.info()
+   │  │  └─ json_safe()
+   │  ├─ archive.close() [finally]
+   │  └─ result_log.write_analysis_log()
+   ├─ uploaded.close() [finally]
+   ├─ logger.info()
+   └─ JsonResponse(result)</code></pre>
+        </details>
+      </section>
+    </aside>
+  </div>
+  <footer>Sơ đồ theo source tại thời điểm tạo tài liệu. Số dòng có thể thay đổi khi sửa code. Trang hoạt động offline, không cần tải thư viện ngoài. Project: <code>piano-projects/piano-coach</code>.</footer>
+</main>
+</body>
+</html>
