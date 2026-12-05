@@ -1,8 +1,9 @@
 # Piano Coach — Django service
 
-`POST /midi/upload` nhận project GarageBand, đọc các thông số có thể xác minh,
-trả JSON và in tóm tắt thông số ra terminal. Service không lưu upload sau request,
-không cần database và không sửa package gốc.
+`POST /midi/upload` nhận project GarageBand, đọc metadata và giải mã các region
+MIDI được hỗ trợ, trả JSON và in tóm tắt ra terminal. Mỗi upload thành công được
+lưu thành bộ `.band`, `.mid` và ma trận CSV riêng trong `data/`. Service không sửa
+package gốc và không cần database.
 
 Sau mỗi lần phân tích thành công (API hoặc CLI), toàn bộ kết quả được ghi UTF-8,
 thụt dòng vào `log.json` ở thư mục gốc project, không phụ thuộc thư mục chạy lệnh.
@@ -13,7 +14,7 @@ Upload lỗi không thay đổi log cũ. Nếu ghi log thất bại, API trả H
 
 ## Chạy
 
-Python **3.11 trở lên**. Trên máy này đã tạo `.venv` bằng Python 3.13.
+Python **3.12 trở lên**. Trên máy này đã tạo `.venv` bằng Python 3.13.
 
 ```bash
 cd piano-coach
@@ -32,8 +33,23 @@ python manage.py runserver 127.0.0.1:8000
 ```
 
 Nếu `python3 --version` là 3.9 của Xcode, dùng `/opt/homebrew/bin/python3` hoặc
-một Python >=3.11 khi tạo venv. Linux có thể cần thư viện hệ thống `libsndfile1`
+một Python >=3.12 khi tạo venv. Linux có thể cần thư viện hệ thống `libsndfile1`
 nếu nền tảng không có wheel SoundFile kèm libsndfile.
+
+## Link swagger
+```
+http://127.0.0.1:8000/docs
+```
+
+## Xem mô tả luồng api extract dữ liệu midi piano 
+```
+documents/flow.html
+```
+
+## Mô tả trường dữ liệu
+```
+documents/data_description.md
+```
 
 ## Upload `.band`
 
@@ -57,10 +73,19 @@ raw ProjectData, `.patch` hoặc nhiều project trong một lần upload.
 
 | Endpoint / query | Chức năng |
 | --- | --- |
+| `GET /hello` | API Hello World, trả về lời chào JSON |
+| `GET /docs` | Tài liệu API tương tác bằng Swagger UI |
+| `GET /openapi.json` | OpenAPI 3.0 schema |
 | `POST /midi/upload` | Phân tích project, trả JSON; `/midi/upload/` cũng được nhận |
 | `?alternative=000` | Chọn alternative trong package |
 | `?include_candidates=true` | Thêm tối đa 100 chuỗi UTF-8 ứng viên từ ProjectData |
 | `GET /health` | Kiểm tra service |
+
+Mỗi response upload có `artifacts` chứa đường dẫn tương đối dưới `data/`, trạng
+thái xuất, và số region/nốt/pedal. Mỗi request dùng thư mục riêng để không ghi đè
+kết quả upload khác. Có thể đổi chỗ lưu bằng biến môi trường
+`PIANO_COACH_DATA_DIR`. Tài liệu cột CSV và ví dụ thực tế nằm tại
+[`documents/data_description.md`](documents/data_description.md).
 
 ## Dữ liệu trả về
 
@@ -69,9 +94,10 @@ raw ProjectData, `.patch` hoặc nhiều project trong một lần upload.
 | `project` | Tên package, dung lượng upload/giải nén, số file, alternative, ProjectInformation |
 | `metrics` | Tempo, tử/mẫu số chỉ nhịp, giọng, thang âm, số track, sample rate; tên bài/nghệ sĩ/tác giả nếu metadata có |
 | `metadata` | Đường dẫn và giá trị plist đọc được; output có giới hạn kích thước, binary chỉ hiện số byte |
-| `project_data` | Định dạng, SHA-256, kích thước, nhãn region ở các khóa plist tường minh nếu có |
+| `project_data` | Định dạng, SHA-256, kích thước và trạng thái giải mã region/nốt |
 | `audio_files` | Đường dẫn tương đối, độ dài audio nguồn, số kênh, sample rate, frames, format/subtype |
-| `practice` | Những chỉ số buổi tập chưa xác định được được trả về `null` |
+| `practice` | Số nốt khi parser đọc được MIDI; thông tin phiên tập chưa xác định được trả về `null` |
+| `artifacts` | Đường dẫn `.band`, `.mid`, CSV dưới `data/` và số region/nốt/pedal |
 | `warnings` | Giới hạn và lý do không thể suy ra thêm dữ liệu |
 
 Mỗi metric chứa `value`, `status`, `source`, `meaning`. Ví dụ một phần response:
@@ -106,8 +132,10 @@ Mỗi metric chứa `value`, `status`, `source`, `meaning`. Ví dụ một phầ
 - Đọc plist XML/binary bằng `plistlib`; không thực thi hoặc khởi tạo lớp NSKeyedArchiver.
 - Với package có nhiều alternative, mặc định chọn tên đầu tiên theo thứ tự sắp xếp
   (thường `000`) và báo cảnh báo. Không trộn metadata giữa các alternative.
-- **Chưa giải mã region/take/nốt MIDI trong ProjectData nhị phân riêng của Apple.**
-  Response luôn ghi `status: partial`, trường chưa hỗ trợ là `null` hoặc có status riêng.
+- Parser `logicxkit` đọc region và sự kiện MIDI trong `ProjectData` của các phiên
+  bản GarageBand/Logic được hỗ trợ; dữ liệu được xuất thành MIDI chuẩn và CSV.
+  ProjectData/phiên bản không được hỗ trợ vẫn được lưu nguyên bản và response
+  báo MIDI/ma trận unavailable. Thư viện yêu cầu Python >=3.12.
 - `region_names` chỉ nhận nhãn tại khóa plist `regionName`/`RegionName` tường minh.
   Đây là khả năng kiểm tra plist, chưa được xác nhận là schema region của mọi GarageBand.
   Mảng rỗng **không có nghĩa** project không chứa region.
@@ -118,7 +146,8 @@ Mỗi metric chứa `value`, `status`, `source`, `meaning`. Ví dụ một phầ
   (ví dụ một số AAC/M4A) vẫn được liệt kê với `unsupported_or_invalid_audio`.
 - Không cộng độ dài audio thành thời gian tập. Không suy ra ngày tập từ ngày upload,
   số lần chơi từ số region, hoặc chất lượng chơi từ BPM thiết lập.
-- Các bản thu thực tế của bạn vẫn cần kiểm chứng; chưa có file mẫu luyện tập của bạn.
+- File mẫu đã phân tích nằm trong `data/training_5_12_2026/`; nên đối chiếu output
+  trên các project GarageBand khác trước khi dùng cho phiên bản project chưa hỗ trợ.
 
 ## Đọc trực tiếp package trên máy
 
@@ -173,7 +202,8 @@ manage.py
 src/piano_coach/
   settings.py, urls.py, wsgi.py   # Django
   views.py, uploads.py           # HTTP + giới hạn upload
-  analyzer.py                    # Service trích xuất thông số
+  analyzer.py                    # Trích xuất metadata project
+  artifacts.py, midi_matrix.py   # Lưu project, xuất MIDI và ma trận CSV
   archive.py                    # Đọc ZIP có kiểm tra giới hạn
   cli.py                        # Đọc package từ terminal
 tests/test_upload.py

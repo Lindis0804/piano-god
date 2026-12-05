@@ -3,15 +3,39 @@ import logging
 
 from django.conf import settings
 from django.core.exceptions import RequestDataTooBig, TooManyFieldsSent, TooManyFilesSent
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.http.multipartparser import MultiPartParserError
 from django.views.decorators.csrf import csrf_exempt
 
 from .analyzer import analyze_band
 from .archive import Limits
+from .artifacts import persist_analysis
 from .errors import AnalysisError
+from .openapi import OPENAPI_SCHEMA
 
 logger = logging.getLogger("piano_coach")
+
+SWAGGER_UI_HTML = """<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Piano Coach API — Swagger UI</title>
+    <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.36.0/swagger-ui.css">
+  </head>
+  <body>
+    <div id="swagger-ui"></div>
+    <script src="https://unpkg.com/swagger-ui-dist@5.36.0/swagger-ui-bundle.js"></script>
+    <script>
+      window.onload = () => SwaggerUIBundle({
+        url: "/openapi.json",
+        dom_id: "#swagger-ui",
+        presets: [SwaggerUIBundle.presets.apis],
+        layout: "BaseLayout"
+      });
+    </script>
+  </body>
+</html>"""
 
 
 def error(code, message, status):
@@ -22,13 +46,25 @@ def error(code, message, status):
     )
 
 
+def openapi_schema(request):
+    return JsonResponse(OPENAPI_SCHEMA)
+
+
+def swagger_ui(request):
+    return HttpResponse(SWAGGER_UI_HTML, content_type="text/html; charset=utf-8")
+
+
 def health(request):
     return JsonResponse({"status": "ok", "service": "piano-coach"})
 
 
+def hello(request):
+    return JsonResponse({"message": "Hello, world!"})
+
+
 @csrf_exempt
 def upload(request):
-    """Local API: no login/session cookies; persist only the latest analysis JSON."""
+    """Analyze a GarageBand upload and persist its source, MIDI, and event matrix."""
     if request.method != "POST":
         response = error("method_not_allowed", "Sử dụng POST multipart/form-data.", 405)
         response["Allow"] = "POST"
@@ -57,6 +93,12 @@ def upload(request):
                 uploaded.name,
                 alternative=request.GET.get("alternative"),
                 include_candidates=candidates == "true",
+                limits=Limits(upload_bytes=settings.MAX_UPLOAD_BYTES),
+            )
+            result = persist_analysis(
+                uploaded.file,
+                uploaded.name,
+                result,
                 limits=Limits(upload_bytes=settings.MAX_UPLOAD_BYTES),
             )
         finally:
