@@ -377,3 +377,37 @@ git diff --quiet origin/main HEAD
 git diff --quiet
 git diff --cached --quiet
 ```
+
+## Bảo vệ nhánh `main`
+
+Lệnh dưới đây cấu hình GitHub branch protection cho `Lindis0804/piano-god:main`.
+Mọi thay đổi phải đi qua pull request; chưa bắt buộc approval hay status check
+vì repo hiện chưa ghi nhận reviewer hoặc CI check. Quy tắc áp dụng cả với admin,
+đồng thời cấm force-push và xóa nhánh. Cần GitHub CLI (`gh`) đã đăng nhập bằng
+tài khoản có quyền admin trên repository.
+
+```bash
+gh api \
+  --method PUT \
+  repos/Lindis0804/piano-god/branches/main/protection \
+  --input - <<'JSON'
+{
+  "required_status_checks": null,
+  "enforce_admins": true,
+  "required_pull_request_reviews": {
+    "dismiss_stale_reviews": true,
+    "required_approving_review_count": 0
+  },
+  "restrictions": null,
+  "allow_force_pushes": false,
+  "allow_deletions": false
+}
+JSON
+
+gh api repos/Lindis0804/piano-god/branches/main/protection
+```
+
+`required_approving_review_count: 0` vẫn yêu cầu pull request nhưng cho phép
+merge mà không cần reviewer. Nếu sau này có reviewer hoặc CI, hãy nâng số
+approval và khai báo status checks trước khi coi `main` là nhánh cần review bắt
+buộc.

@@ -41,6 +41,26 @@ nếu nền tảng không có wheel SoundFile kèm libsndfile.
 http://127.0.0.1:8000/docs
 ```
 
+## Thu thập MIDI có license rõ ràng
+
+Cài phần phụ thuộc crawler và chạy self-check:
+
+```sh
+.venv/bin/python -m pip install -e '.[crawler]'
+.venv/bin/python -m piano_coach.midi_crawler --self-test
+```
+
+Xác minh AWS (chỉ in trạng thái, không in credentials), rồi tải và upload các bản MIDI được phép:
+
+```sh
+.venv/bin/python -m piano_coach.midi_crawler --check-aws
+.venv/bin/python -m piano_coach.midi_crawler
+```
+
+Nếu đã tải dữ liệu nhưng S3 tạm từ chối ghi, chạy `.venv/bin/python -m piano_coach.midi_crawler --upload-pending` sau khi sửa quyền IAM để resume từ checkpoint mà không tải lại nguồn.
+
+MIDI và metadata được lưu trong `data/crawler/`; `his.json` ghi `songName`, `author`, `link`, license, SHA-256, trạng thái và S3 key để tiếp tục sau gián đoạn. Crawler chỉ tải các mục Mutopia có license Public Domain, CC BY hoặc CC BY-SA được khai báo trên trang riêng; không truy cập Patreon, đăng nhập, paywall, hay các nguồn có quyền phân phối chưa được xác minh. Xem [crawl_data.md](documents/crawl_data.md) để biết lý do các tựa chưa có license rõ ràng được bỏ qua.
+
 ## Xem mô tả luồng api extract dữ liệu midi piano 
 ```
 documents/flow.html
