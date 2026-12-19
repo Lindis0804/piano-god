@@ -1,0 +1,5 @@
+**
+!pyproject.toml
+!src/
+!src/piano_coach/
+!src/piano_coach/*.py
