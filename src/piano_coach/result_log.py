@@ -7,7 +7,9 @@ from pathlib import Path
 
 from .errors import AnalysisError
 
-LOG_PATH = Path(__file__).resolve().parents[2] / "log.json"
+LOG_PATH = Path(
+    os.environ.get("PIANO_COACH_LOG_PATH", Path(__file__).resolve().parents[2] / "log.json")
+)
 
 
 def write_analysis_log(result: dict) -> None:
