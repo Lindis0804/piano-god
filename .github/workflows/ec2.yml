@@ -1,0 +1,87 @@
+name: Piano EC2
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: docker build --platform linux/amd64 .
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    concurrency:
+      group: ec2-main
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      IMAGE: ${{ vars.PIANO_IMAGE }}
+      INSTANCE: ${{ vars.PIANO_INSTANCE }}
+      DOCUMENT: ${{ vars.PIANO_DOCUMENT }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build Linux image
+        run: |
+          docker build --platform linux/amd64 --label io.pianogod.service=api \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" -t piano:build .
+      - name: Assume the deployment role
+        uses: aws-actions/configure-aws-credentials@cabfdba3510de1431bac9dba27511d97497fc100
+        with:
+          role-to-assume: ${{ vars.PIANO_ROLE }}
+          aws-region: ${{ vars.PIANO_REGION }}
+          role-session-name: piano-${{ github.run_id }}
+      - name: Publish immutable image and wait for EC2
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          registry=${IMAGE%%/*}
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+          docker tag piano:build "$IMAGE:$tag"
+          docker push "$IMAGE:$tag"
+          digest=$(aws ecr describe-images --repository-name "${IMAGE#*/}" \
+            --image-ids imageTag="$tag" --query 'imageDetails[0].imageDigest' --output text)
+          [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]]
+          head_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ $head_sha != "$GITHUB_SHA" ]]; then
+            echo "Skipping superseded main revision"
+            exit 0
+          fi
+          command_id=$(aws ssm send-command --document-name "$DOCUMENT" \
+            --instance-ids "$INSTANCE" --parameters "Digest=$digest" --timeout-seconds 180 \
+            --query Command.CommandId --output text)
+          echo "SSM $command_id deploying $digest"
+          for attempt in {1..225}; do
+            if ! state=$(aws ssm get-command-invocation --command-id "$command_id" \
+              --instance-id "$INSTANCE" --query Status --output text 2>&1); then
+              [[ "$state" == *InvocationDoesNotExist* ]] || { echo "$state"; exit 1; }
+            else
+              case "$state" in
+                Success) exit 0 ;;
+                Pending|InProgress|Delayed) ;;
+                *) echo "Deployment $state. Inspect SSM command $command_id"; exit 1 ;;
+              esac
+            fi
+            sleep 5
+          done
+          exit 1
